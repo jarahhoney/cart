@@ -1,0 +1,8 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      # Pins the clock (Moscow time) so the demo promotions are active. Empty means the real clock.
+      APP_NOW: ${APP_NOW:-}

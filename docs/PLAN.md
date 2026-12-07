@@ -321,4 +321,6 @@ Short, in English:
 - `composer install` can be slow here: dist downloads may fall back to git
   clones. Run it once with a long timeout and do not restart it while it is
   progressing. See `/root/.ccr/README.md` if the proxy refuses a host.
-- Out of scope unless asked: Docker, CI.
+- Docker: `Dockerfile` and `compose.yaml` run the service and the tests
+  without a local PHP install (added on request).
+- Out of scope unless asked: CI.

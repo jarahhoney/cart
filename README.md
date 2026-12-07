@@ -24,6 +24,19 @@ below:
 APP_NOW="2026-12-10 12:00" php -S 127.0.0.1:8080 -t public public/index.php
 ```
 
+### Docker
+
+Without a local PHP install:
+
+```bash
+docker compose up --build                              # http://127.0.0.1:8080/
+docker compose run --rm app vendor/bin/phpunit         # tests
+APP_NOW="2026-12-10 12:00" docker compose up --build   # pinned clock
+```
+
+The image runs PHP's built-in server, which is enough for a demo. Production
+would use php-fpm behind nginx.
+
 ### Cart page
 
 With the server running, open <http://127.0.0.1:8080/>:
