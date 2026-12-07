@@ -14,6 +14,8 @@ final readonly class Calculation
     public function __construct(
         public DateTimeImmutable $calculatedAt,
         public array $lines,
+        /** Null when the request had no promo code. */
+        public ?PromoCodeResult $promoCode = null,
     ) {
     }
 

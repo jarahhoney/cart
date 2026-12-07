@@ -7,12 +7,13 @@ namespace App\Domain;
 use App\Domain\Result\AppliedDiscount;
 use App\Domain\Result\Calculation;
 use App\Domain\Result\LineResult;
+use App\Domain\Result\PromoCodeResult;
 use DateTimeImmutable;
 
 /**
  * Prices a cart. Discounts are applied to the unit price one after another,
  * each on the already reduced price, rounded to whole rubles half up:
- * category promotion, then registered customer discount.
+ * category promotion, then registered customer discount, then promo code.
  */
 final class CartCalculator
 {
@@ -30,7 +31,30 @@ final class CartCalculator
             $lines[] = $this->priceLine($cartLine, $cart->registeredCustomer, $now);
         }
 
-        return new Calculation($now, $lines);
+        $promoCode = $cart->promoCode === null ? null : $this->checkPromoCode($cart->promoCode, self::sum($lines), $now);
+        if ($promoCode?->applied) {
+            foreach ($lines as $i => $line) {
+                $lines[$i] = self::applyDiscount($line, AppliedDiscount::PROMO_CODE, $promoCode->code, (int) $promoCode->percent);
+            }
+        }
+
+        return new Calculation($now, $lines, $promoCode);
+    }
+
+    /**
+     * @param int $amountBeforeCode goods after category and registered discounts, without delivery
+     */
+    private function checkPromoCode(string $enteredCode, int $amountBeforeCode, DateTimeImmutable $now): PromoCodeResult
+    {
+        $promoCode = $this->catalog->promoCode($enteredCode);
+        $code = strtoupper($enteredCode);
+
+        return match (true) {
+            $promoCode === null => PromoCodeResult::rejected($code, PromoCodeResult::UNKNOWN),
+            $promoCode->isExpiredOn(StoreCalendar::dateOf($now)) => PromoCodeResult::rejected($code, PromoCodeResult::EXPIRED),
+            $amountBeforeCode < $promoCode->minOrderAmount => PromoCodeResult::rejected($code, PromoCodeResult::MIN_ORDER_AMOUNT_NOT_REACHED),
+            default => PromoCodeResult::applied($promoCode->code, $promoCode->percent),
+        };
     }
 
     private function priceLine(CartLine $cartLine, bool $registeredCustomer, DateTimeImmutable $now): LineResult
@@ -57,5 +81,11 @@ final class CartCalculator
         $discount = new AppliedDiscount($type, $name, $percent, $line->unitPrice - $reducedPrice);
 
         return new LineResult($line->product, $line->quantity, [...$line->discounts, $discount], $reducedPrice);
+    }
+
+    /** @param list<LineResult> $lines */
+    private static function sum(array $lines): int
+    {
+        return array_sum(array_map(fn (LineResult $line) => $line->total(), $lines));
     }
 }
