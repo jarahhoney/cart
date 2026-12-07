@@ -8,6 +8,20 @@ use App\Http\Kernel;
 use App\Http\Response;
 use App\Infrastructure\JsonCatalogLoader;
 
+// Built-in server: let it serve existing static files (the cart page and its assets) itself.
+$requestPath = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+if (PHP_SAPI === 'cli-server') {
+    if ($requestPath === '/') {
+        header('Content-Type: text/html; charset=utf-8');
+        readfile(__DIR__ . '/index.html');
+
+        return;
+    }
+    if ($requestPath !== '/index.php' && is_file(__DIR__ . $requestPath)) {
+        return false;
+    }
+}
+
 require __DIR__ . '/../vendor/autoload.php';
 
 try {
@@ -18,7 +32,7 @@ try {
     $kernel = new Kernel((new JsonCatalogLoader())->load(__DIR__ . '/../data/catalog.json'), $clock);
     $response = $kernel->handle(
         $_SERVER['REQUEST_METHOD'] ?? 'GET',
-        (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH),
+        $requestPath,
         (string) file_get_contents('php://input'),
     );
 } catch (Throwable $e) {

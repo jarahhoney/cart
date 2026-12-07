@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cart</title>
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/app.js"></script>
+</head>
+<body>
+<div id="app" v-cloak>
+    <h1>Cart</h1>
+
+    <div class="columns">
+        <section>
+            <h2>Products</h2>
+            <p v-if="productsError" class="error">{{ productsError }}</p>
+            <ul class="products">
+                <li v-for="product in products" :key="product.id">
+                    <span>{{ product.name }}</span>
+                    <span class="money">{{ rub(product.price) }}</span>
+                    <button type="button" @click="add(product)">Add</button>
+                </li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>Your cart</h2>
+
+            <p v-if="cart.items.length === 0" class="empty">The cart is empty. Add a product to see the calculation.</p>
+
+            <template v-else>
+                <ul class="lines">
+                    <li v-for="item in cart.items" :key="item.product_id">
+                        <div class="line-head">
+                            <strong>{{ item.name }}</strong>
+                            <span class="quantity">
+                                <button type="button" @click="changeQuantity(item, -1)" :disabled="item.quantity <= 1" aria-label="Decrease">−</button>
+                                <span>{{ item.quantity }}</span>
+                                <button type="button" @click="changeQuantity(item, 1)" aria-label="Increase">+</button>
+                            </span>
+                            <button type="button" class="link" @click="remove(item)">Remove</button>
+                        </div>
+                        <div v-if="lineResult(item.product_id)" class="line-body">
+                            <div>Base price: <span class="money">{{ rub(lineResult(item.product_id).base_price) }}</span></div>
+                            <div v-for="discount in lineResult(item.product_id).discounts" class="discount">
+                                {{ discountLabel(discount) }}: −{{ discount.percent }}%
+                                (−{{ rub(discount.amount) }} per item)
+                            </div>
+                            <div>
+                                {{ item.quantity }} × <span class="money">{{ rub(lineResult(item.product_id).unit_price) }}</span>
+                                = <strong class="money">{{ rub(lineResult(item.product_id).total) }}</strong>
+                            </div>
+                        </div>
+                    </li>
+                </ul>
+
+                <div class="options">
+                    <label>
+                        Buyer
+                        <select v-model="cart.customerId">
+                            <option v-for="customer in demoCustomers" :value="customer.id">{{ customer.label }}</option>
+                        </select>
+                    </label>
+                    <label>
+                        Promo code
+                        <input v-model="cart.promoCode" placeholder="e.g. WELCOME10">
+                    </label>
+                    <fieldset>
+                        <legend>Delivery</legend>
+                        <label><input type="radio" value="standard" v-model="cart.deliveryMethod"> Standard</label>
+                        <label><input type="radio" value="express" v-model="cart.deliveryMethod"> Express</label>
+                    </fieldset>
+                </div>
+
+                <div v-if="error" class="error" role="alert">
+                    <p>{{ error.message }}</p>
+                    <ul v-if="error.details && error.details.length">
+                        <li v-for="detail in error.details">{{ detail.field }}: {{ detail.message }}</li>
+                    </ul>
+                </div>
+
+                <div v-if="result" class="summary" :class="{ stale: loading }">
+                    <p v-if="result.promo_code" :class="result.promo_code.applied ? 'ok' : 'warning'">
+                        Promo code {{ result.promo_code.code }}:
+                        {{ result.promo_code.applied ? `applied, −${result.promo_code.percent}%` : reasonText(result.promo_code.reason) }}
+                    </p>
+                    <dl>
+                        <dt>Goods at base prices</dt><dd class="money">{{ rub(result.subtotal) }}</dd>
+                        <dt>Discounts</dt><dd class="money">−{{ rub(result.discount_total) }}</dd>
+                        <dt>Goods</dt><dd class="money">{{ rub(result.goods_total) }}</dd>
+                        <dt>Delivery ({{ result.delivery.method }})</dt>
+                        <dd class="money">{{ result.delivery.free ? 'free' : rub(result.delivery.cost) }}</dd>
+                        <dt v-if="result.gift">Gift</dt><dd v-if="result.gift">{{ result.gift.name }}</dd>
+                        <dt class="total">Total</dt><dd class="total money">{{ rub(result.total) }}</dd>
+                    </dl>
+
+                    <h3>Payments</h3>
+                    <ul class="payments">
+                        <li v-for="payment in result.payments" :key="payment.legal_entity.id">
+                            <span>{{ payment.legal_entity.name }}</span>
+                            <span class="muted">
+                                goods {{ rub(payment.goods) }}<template v-if="payment.delivery">, delivery {{ rub(payment.delivery) }}</template>
+                            </span>
+                            <strong class="money">{{ rub(payment.amount) }}</strong>
+                        </li>
+                    </ul>
+                </div>
+            </template>
+        </section>
+    </div>
+</div>
+</body>
+</html>

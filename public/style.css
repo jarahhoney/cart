@@ -1,0 +1,72 @@
+[v-cloak] { display: none; }
+
+body {
+    margin: 0;
+    padding: 16px;
+    font: 15px/1.5 system-ui, sans-serif;
+    color: #222;
+    background: #fafafa;
+}
+
+h1 { margin: 0 0 16px; }
+h2 { margin: 0 0 12px; font-size: 1.2em; }
+h3 { margin: 16px 0 8px; font-size: 1em; }
+
+.columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 24px;
+    max-width: 1100px;
+}
+
+@media (max-width: 760px) {
+    .columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+section {
+    background: #fff;
+    border: 1px solid #e3e3e3;
+    border-radius: 8px;
+    padding: 16px;
+}
+
+ul { list-style: none; margin: 0; padding: 0; }
+
+.products li, .payments li {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid #eee;
+}
+
+.products li span:first-child, .payments li span:first-child { flex: 1; }
+
+.lines li { padding: 8px 0; border-bottom: 1px solid #eee; }
+.line-head { display: flex; gap: 12px; align-items: center; }
+.line-head strong { flex: 1; }
+.line-body { margin-top: 4px; font-size: 0.93em; color: #444; }
+.discount { color: #1a7f37; }
+.quantity { display: inline-flex; gap: 6px; align-items: center; }
+.quantity button { width: 28px; }
+
+button { cursor: pointer; }
+button.link { background: none; border: none; color: #b42318; padding: 0; }
+
+.options { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0; align-items: flex-start; }
+.options label { display: flex; flex-direction: column; gap: 4px; }
+fieldset { border: 1px solid #ddd; border-radius: 6px; margin: 0; }
+.options fieldset label { flex-direction: row; align-items: center; }
+
+dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 8px 0; }
+dd { margin: 0; text-align: right; }
+.total { font-weight: bold; font-size: 1.1em; }
+.money { white-space: nowrap; }
+.muted { color: #777; font-size: 0.9em; }
+
+.empty { color: #777; }
+.error { color: #b42318; background: #fef3f2; border-radius: 6px; padding: 8px 12px; }
+.error p { margin: 0; }
+.ok { color: #1a7f37; }
+.warning { color: #b54708; }
+.stale { opacity: 0.6; }
