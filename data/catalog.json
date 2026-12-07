@@ -1,0 +1,51 @@
+{
+    "legal_entities": [
+        {"id": "nutrition", "name": "Atlas Nutrition LLC"},
+        {"id": "merch", "name": "Atlas Merch LLC"}
+    ],
+    "categories": [
+        {"id": "sports-nutrition", "name": "Sports nutrition", "parent_id": null, "hidden": false},
+        {"id": "protein", "name": "Protein", "parent_id": "sports-nutrition", "hidden": false},
+        {"id": "creatine", "name": "Creatine", "parent_id": "sports-nutrition", "hidden": false},
+        {"id": "bars", "name": "Bars", "parent_id": "sports-nutrition", "hidden": false},
+        {"id": "merch", "name": "Merchandise", "parent_id": null, "hidden": false},
+        {"id": "apparel", "name": "Apparel", "parent_id": "merch", "hidden": false},
+        {"id": "accessories", "name": "Accessories", "parent_id": "merch", "hidden": false},
+        {"id": "clearance", "name": "Clearance", "parent_id": null, "hidden": true},
+        {"id": "clearance-apparel", "name": "Clearance apparel", "parent_id": "clearance", "hidden": false}
+    ],
+    "products": [
+        {"id": "whey-1kg", "name": "Whey protein 1 kg", "price": 2490, "category_ids": ["protein"], "legal_entity_id": "nutrition"},
+        {"id": "creatine-300g", "name": "Creatine monohydrate 300 g", "price": 1290, "category_ids": ["creatine"], "legal_entity_id": "nutrition"},
+        {"id": "protein-bar-box", "name": "Protein bar box, 12 pcs", "price": 1490, "category_ids": ["bars", "protein"], "legal_entity_id": "nutrition"},
+        {"id": "bcaa-400g", "name": "BCAA 400 g", "price": 1690, "category_ids": ["sports-nutrition"], "legal_entity_id": "nutrition"},
+        {"id": "shaker", "name": "Shaker 700 ml", "price": 590, "category_ids": ["accessories", "sports-nutrition"], "legal_entity_id": "merch"},
+        {"id": "tshirt", "name": "Training T-shirt", "price": 1990, "category_ids": ["apparel"], "legal_entity_id": "merch"},
+        {"id": "hoodie", "name": "Hoodie", "price": 3990, "category_ids": ["apparel", "clearance-apparel"], "legal_entity_id": "merch"},
+        {"id": "cap", "name": "Baseball cap", "price": 990, "category_ids": ["accessories"], "legal_entity_id": "merch"},
+        {"id": "tank-top", "name": "Tank top, last season", "price": 790, "category_ids": ["clearance-apparel"], "legal_entity_id": "merch"}
+    ],
+    "promotions": [
+        {"id": 1, "name": "Sports nutrition week", "category_id": "sports-nutrition", "percent": 7, "starts_on": "2026-12-01", "ends_on": "2027-01-31"},
+        {"id": 2, "name": "New Year protein sale", "category_id": "protein", "percent": 15, "starts_on": "2026-12-01", "ends_on": "2026-12-31"},
+        {"id": 3, "name": "Winter apparel", "category_id": "apparel", "percent": 20, "starts_on": "2026-12-05", "ends_on": "2027-01-10"},
+        {"id": 4, "name": "Black Friday merch", "category_id": "merch", "percent": 10, "starts_on": "2026-11-20", "ends_on": "2026-11-30"},
+        {"id": 5, "name": "Clearance", "category_id": "clearance", "percent": 50, "starts_on": "2026-12-01", "ends_on": "2027-12-31"}
+    ],
+    "promo_codes": [
+        {"code": "WELCOME10", "percent": 10, "expires_on": "2027-06-30", "min_order_amount": 0},
+        {"code": "BIG15", "percent": 15, "expires_on": "2026-12-31", "min_order_amount": 5000},
+        {"code": "SUMMER20", "percent": 20, "expires_on": "2026-08-31", "min_order_amount": 0}
+    ],
+    "customers": [
+        {"id": "c-1001", "name": "Ivan Petrov"},
+        {"id": "c-1002", "name": "Anna Smirnova"}
+    ],
+    "settings": {
+        "registered_customer_discount_percent": 5,
+        "gift_and_free_delivery_threshold": 5000,
+        "gift_name": "Branded water bottle",
+        "delivery_costs": {"standard": 350, "express": 700},
+        "delivery_legal_entity_id": "nutrition"
+    }
+}
