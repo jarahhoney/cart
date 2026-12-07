@@ -15,7 +15,10 @@ use App\Domain\Promotion;
 use App\Domain\Result\AppliedDiscount;
 use App\Domain\Result\Calculation;
 use App\Domain\Result\PromoCodeResult;
+use App\Domain\Result\LineResult;
+use App\Domain\Result\Payment;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class CartCalculatorTest extends TestCase
@@ -188,6 +191,121 @@ final class CartCalculatorTest extends TestCase
         self::assertFalse($this->calculate($catalog, ['a' => 1], registered: true, promoCode: 'BIG15')->promoCode?->applied);
     }
 
+    public function testThresholdReachedExactlyGivesGiftAndFreeStandardDelivery(): void
+    {
+        $result = $this->calculate(CatalogFixture::catalog([CatalogFixture::product('a', 2500)]), ['a' => 2]);
+
+        self::assertSame('Water bottle', $result->gift);
+        self::assertSame(DeliveryMethod::Standard, $result->delivery->method);
+        self::assertSame(350, $result->delivery->baseCost);
+        self::assertSame(0, $result->delivery->cost);
+        self::assertTrue($result->delivery->isFree());
+        self::assertSame(5000, $result->total());
+    }
+
+    public function testThresholdMissedByOneRuble(): void
+    {
+        $result = $this->calculate(CatalogFixture::catalog([CatalogFixture::product('a', 4999)]), ['a' => 1]);
+
+        self::assertNull($result->gift);
+        self::assertSame(350, $result->delivery->cost);
+        self::assertFalse($result->delivery->isFree());
+        self::assertSame(5349, $result->total());
+    }
+
+    public function testPromoCodeCanPushGoodsBelowThreshold(): void
+    {
+        $result = $this->calculate($this->promoCatalog([CatalogFixture::product('a', 5000)]), ['a' => 1], promoCode: 'WELCOME10');
+
+        self::assertSame(4500, $result->goodsTotal());
+        self::assertNull($result->gift);
+        self::assertSame(350, $result->delivery->cost);
+    }
+
+    public function testExpressDeliveryIsNeverFree(): void
+    {
+        $result = $this->calculate(
+            CatalogFixture::catalog([CatalogFixture::product('a', 10000)]),
+            ['a' => 1],
+            delivery: DeliveryMethod::Express,
+        );
+
+        self::assertSame('Water bottle', $result->gift);
+        self::assertSame(700, $result->delivery->cost);
+        self::assertSame(10700, $result->total());
+    }
+
+    public function testSingleLegalEntityGetsOnePaymentWithDelivery(): void
+    {
+        $catalog = CatalogFixture::catalog([CatalogFixture::product('a', 1000), CatalogFixture::product('b', 500)]);
+
+        $payments = $this->calculate($catalog, ['a' => 1, 'b' => 2])->payments;
+
+        self::assertSame([['food', 2000, 350, 2350]], self::describePayments($payments));
+    }
+
+    public function testEachLegalEntityGetsItsOwnPaymentAndDeliveryGoesToTheConfiguredOne(): void
+    {
+        $catalog = CatalogFixture::catalog([
+            CatalogFixture::product('shirt', 2000, ['apparel'], 'merch'),
+            CatalogFixture::product('bar', 1000),
+        ]);
+
+        $result = $this->calculate($catalog, ['shirt' => 1, 'bar' => 1]);
+
+        self::assertSame([['merch', 2000, 0, 2000], ['food', 1000, 350, 1350]], self::describePayments($result->payments));
+        self::assertSame(3350, $result->total());
+    }
+
+    public function testDeliveryFallsBackToLargestPaymentWhenDeliveryEntityHasNoGoods(): void
+    {
+        $catalog = CatalogFixture::catalog([
+            CatalogFixture::product('shirt', 1000, ['apparel'], 'merch'),
+            CatalogFixture::product('tent', 3000, ['apparel'], 'gear'),
+        ]);
+
+        $result = $this->calculate($catalog, ['shirt' => 1, 'tent' => 1]);
+
+        self::assertSame([['merch', 1000, 0, 1000], ['gear', 3000, 350, 3350]], self::describePayments($result->payments));
+    }
+
+    /** @return iterable<string, array{array<string, int>, bool, ?string, DeliveryMethod}> */
+    public static function carts(): iterable
+    {
+        yield 'guest, one line' => [['whey' => 1], false, null, DeliveryMethod::Standard];
+        yield 'registered, mixed entities' => [['whey' => 3, 'shirt' => 2, 'cap' => 7], true, null, DeliveryMethod::Standard];
+        yield 'promo code, express' => [['whey' => 2, 'cap' => 1], true, 'WELCOME10', DeliveryMethod::Express];
+        yield 'big order with minimum code' => [['whey' => 9, 'shirt' => 5, 'cap' => 999], true, 'BIG15', DeliveryMethod::Standard];
+        yield 'odd prices' => [['cap' => 13, 'shirt' => 3], false, 'WELCOME10', DeliveryMethod::Standard];
+    }
+
+    /** @param array<string, int> $quantities */
+    #[DataProvider('carts')]
+    public function testTotalsAlwaysAddUp(array $quantities, bool $registered, ?string $promoCode, DeliveryMethod $delivery): void
+    {
+        $catalog = $this->promoCatalog(
+            [
+                CatalogFixture::product('whey', 2490, ['isolate']),
+                CatalogFixture::product('shirt', 1990, ['apparel'], 'merch'),
+                CatalogFixture::product('cap', 333, ['apparel'], 'gear'),
+            ],
+            [CatalogFixture::promotion(1, 'protein', 15), CatalogFixture::promotion(2, 'merch', 7)],
+        );
+
+        $result = $this->calculate($catalog, $quantities, $registered, $promoCode, $delivery);
+
+        $lineTotals = array_map(fn (LineResult $line) => $line->unitPrice * $line->quantity, $result->lines);
+        $paymentAmounts = array_map(fn (Payment $payment) => $payment->amount(), $result->payments);
+        self::assertSame(array_sum($lineTotals), $result->goodsTotal());
+        self::assertSame($result->subtotal() - $result->goodsTotal(), $result->discountTotal());
+        self::assertSame($result->goodsTotal() + $result->delivery->cost, $result->total());
+        self::assertSame($result->total(), array_sum($paymentAmounts));
+        foreach ($result->lines as $line) {
+            $discounted = array_sum(array_map(fn (AppliedDiscount $d) => $d->amount, $line->discounts));
+            self::assertSame($line->product->price - $discounted, $line->unitPrice);
+        }
+    }
+
     /**
      * @param array<string, int> $quantities product id => quantity
      */
@@ -221,5 +339,14 @@ final class CartCalculatorTest extends TestCase
             new PromoCode('BIG15', 15, '2027-06-30', 5000),
             new PromoCode('LASTDAY', 5, '2026-12-10'),
         ]);
+    }
+
+    /**
+     * @param list<Payment> $payments
+     * @return list<array{string, int, int, int}> entity id, goods, delivery, amount
+     */
+    private static function describePayments(array $payments): array
+    {
+        return array_map(fn (Payment $p) => [$p->legalEntity->id, $p->goods, $p->delivery, $p->amount()], $payments);
     }
 }

@@ -15,6 +15,8 @@ use App\Domain\Settings;
 /**
  * Small in-memory catalog for unit tests, independent of data/catalog.json.
  *
+ * Legal entities: food (charges delivery by default), merch, gear.
+ *
  * Categories:
  *   food -> protein -> isolate
  *   merch -> apparel
@@ -36,7 +38,7 @@ final class CatalogFixture
         ?Settings $settings = null,
     ): Catalog {
         return new Catalog(
-            [new LegalEntity('food', 'Food LLC'), new LegalEntity('merch', 'Merch LLC')],
+            [new LegalEntity('food', 'Food LLC'), new LegalEntity('merch', 'Merch LLC'), new LegalEntity('gear', 'Gear LLC')],
             [
                 new Category('food', 'Food'),
                 new Category('protein', 'Protein', 'food'),

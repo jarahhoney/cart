@@ -6,7 +6,9 @@ namespace App\Domain;
 
 use App\Domain\Result\AppliedDiscount;
 use App\Domain\Result\Calculation;
+use App\Domain\Result\DeliveryResult;
 use App\Domain\Result\LineResult;
+use App\Domain\Result\Payment;
 use App\Domain\Result\PromoCodeResult;
 use DateTimeImmutable;
 
@@ -14,6 +16,9 @@ use DateTimeImmutable;
  * Prices a cart. Discounts are applied to the unit price one after another,
  * each on the already reduced price, rounded to whole rubles half up:
  * category promotion, then registered customer discount, then promo code.
+ *
+ * The goods total after all discounts decides the gift and free standard
+ * delivery. The amount is split into one payment per legal entity.
  */
 final class CartCalculator
 {
@@ -38,7 +43,22 @@ final class CartCalculator
             }
         }
 
-        return new Calculation($now, $lines, $promoCode);
+        $settings = $this->catalog->settings();
+        $goodsTotal = self::sum($lines);
+        $qualifies = $goodsTotal >= $settings->giftAndFreeDeliveryThreshold;
+
+        $baseCost = $settings->deliveryCost($cart->deliveryMethod);
+        $freeDelivery = $qualifies && $cart->deliveryMethod === DeliveryMethod::Standard;
+        $delivery = new DeliveryResult($cart->deliveryMethod, $baseCost, $freeDelivery ? 0 : $baseCost);
+
+        return new Calculation(
+            $now,
+            $lines,
+            $promoCode,
+            $qualifies ? $settings->giftName : null,
+            $delivery,
+            $this->payments($lines, $delivery->cost),
+        );
     }
 
     /**
@@ -55,6 +75,40 @@ final class CartCalculator
             $amountBeforeCode < $promoCode->minOrderAmount => PromoCodeResult::rejected($code, PromoCodeResult::MIN_ORDER_AMOUNT_NOT_REACHED),
             default => PromoCodeResult::applied($promoCode->code, $promoCode->percent),
         };
+    }
+
+    /**
+     * One payment per legal entity with goods, in order of first appearance.
+     * Delivery goes to the delivery legal entity from settings; if it has no
+     * goods in the cart, to the payment with the largest goods amount.
+     *
+     * @param list<LineResult> $lines
+     * @return list<Payment>
+     */
+    private function payments(array $lines, int $deliveryCost): array
+    {
+        $goodsByEntity = [];
+        foreach ($lines as $line) {
+            $entityId = $line->product->legalEntityId;
+            $goodsByEntity[$entityId] = ($goodsByEntity[$entityId] ?? 0) + $line->total();
+        }
+
+        $deliveryEntityId = $this->catalog->settings()->deliveryLegalEntityId;
+        if ($goodsByEntity !== [] && !isset($goodsByEntity[$deliveryEntityId])) {
+            $deliveryEntityId = (string) array_search(max($goodsByEntity), $goodsByEntity, true);
+        }
+
+        $payments = [];
+        foreach ($goodsByEntity as $entityId => $goods) {
+            $entityId = (string) $entityId;
+            $payments[] = new Payment(
+                $this->catalog->legalEntity($entityId),
+                $goods,
+                $entityId === $deliveryEntityId ? $deliveryCost : 0,
+            );
+        }
+
+        return $payments;
     }
 
     private function priceLine(CartLine $cartLine, bool $registeredCustomer, DateTimeImmutable $now): LineResult

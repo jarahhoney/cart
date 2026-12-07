@@ -10,12 +10,17 @@ final readonly class Calculation
 {
     /**
      * @param list<LineResult> $lines
+     * @param ?PromoCodeResult $promoCode null when the request had no promo code
+     * @param ?string $gift name of the gift item, null when the cart does not qualify
+     * @param list<Payment> $payments one per legal entity with goods in the cart
      */
     public function __construct(
         public DateTimeImmutable $calculatedAt,
         public array $lines,
-        /** Null when the request had no promo code. */
-        public ?PromoCodeResult $promoCode = null,
+        public ?PromoCodeResult $promoCode,
+        public ?string $gift,
+        public DeliveryResult $delivery,
+        public array $payments,
     ) {
     }
 
@@ -34,5 +39,11 @@ final readonly class Calculation
     public function discountTotal(): int
     {
         return $this->subtotal() - $this->goodsTotal();
+    }
+
+    /** What the buyer pays: goods plus delivery, equal to the sum of payments. */
+    public function total(): int
+    {
+        return $this->goodsTotal() + $this->delivery->cost;
     }
 }
