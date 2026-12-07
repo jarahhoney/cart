@@ -2,13 +2,9 @@
 
 An HTTP API that takes a shopping cart and returns its calculation: the price of
 each line with the discounts applied, the gift, delivery, the total and the
-amount each legal entity charges. PHP 8.2+, no framework, catalog in
-`data/catalog.json`.
-
-The code follows the original implementation plan, commit `92fd86d` of
-`docs/PLAN.md`. A later revision of that file (commit `10db49f`: tactical DDD,
-one class per rule, a Vue page) was merged into `main` but has **not** been
-implemented.
+amount each legal entity charges. A small Vue page in front of it shows the
+cart. PHP 8.2+, no framework, catalog in `data/catalog.json`. The design and
+every rule interpretation are fixed in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Run
 
@@ -27,6 +23,22 @@ below:
 ```bash
 APP_NOW="2026-12-10 12:00" php -S 127.0.0.1:8080 -t public public/index.php
 ```
+
+### Cart page
+
+With the server running, open <http://127.0.0.1:8080/>:
+
+- Add products and change quantities, the buyer (guest or a demo registered
+  customer), the promo code and the delivery method.
+- After each change the page posts the cart to `/api/cart/calculate`. It
+  shows the discounts on each line, the promo code status, gift, delivery,
+  total and the payment per legal entity.
+- The page computes nothing itself: every number comes from the API.
+
+The page is `public/index.html`, `public/app.js` and `public/style.css`, with
+Vue 3 vendored in `public/vendor/`. There is no build step and no Node, so
+the same `php -S` server serves it. With more time it would be a Vite (or
+Nuxt) app with single-file components.
 
 ### Examples
 
@@ -293,10 +305,26 @@ Every error uses this shape:
 | `src/Application` | `CartFactory` (request array → `Cart`, collecting every field error), `Clock` with `SystemClock` and `FixedClock`. |
 | `src/Infrastructure` | `JsonCatalogLoader`, which reads and validates `data/catalog.json`. |
 | `src/Http` | `Kernel` (routing, error mapping), `CalculationPresenter` (result → API JSON), `Response`. |
-| `public/index.php` | The front controller. It only reads globals, wires everything together and emits JSON. |
+| `public/index.php` | The front controller. It only reads globals, wires everything together and emits JSON. Under `php -S` it also lets the server serve the static cart page. |
+| `public/index.html`, `app.js`, `style.css` | The Vue cart page. |
 
 Rule parameters (percentages, threshold, gift, delivery prices, which legal
-entity charges delivery) live in the `settings` section of `data/catalog.json`.
+entity charges delivery) live in `data/catalog.json`, never in code.
+
+## Where the rules live
+
+| Business rule | Code | Config in `catalog.json` |
+|---|---|---|
+| Category promotion: best active one, inherited down the tree, hidden categories skipped | `PromotionResolver::bestFor()` | `promotions`, `categories[].parent_id` / `hidden` |
+| Promotion and promo code dates (Moscow calendar days) | `Promotion::isActiveOn()`, `PromoCode::isExpiredOn()`, `StoreCalendar` | `promotions[].starts_on` / `ends_on`, `promo_codes[].expires_on` |
+| Order of discounts | `CartCalculator::calculate()`, `CartCalculator::priceLine()` | — |
+| Rounding (half up, whole rubles, each step) | `CartCalculator::applyDiscount()` | — |
+| Registered buyer discount | `CartCalculator::priceLine()`, `CartFactory` (customer lookup) | `settings.registered_customer_discount_percent`, `customers` |
+| Promo code: unknown, expired, minimum order | `CartCalculator::checkPromoCode()` | `promo_codes[].percent` / `expires_on` / `min_order_amount` |
+| Gift and free standard delivery threshold | `CartCalculator::calculate()` | `settings.gift_and_free_delivery_threshold`, `settings.gift_name` |
+| Delivery prices | `Settings::deliveryCost()` | `settings.delivery_costs.standard` / `express` |
+| Payment split, and who charges delivery | `CartCalculator::payments()` | `products[].legal_entity_id`, `settings.delivery_legal_entity_id` |
+| Request limits (1–100 lines, quantity 1–999, merging repeated products) | `CartFactory` | — |
 
 ## Decisions on ambiguous rules
 
@@ -342,10 +370,23 @@ entity charges delivery) live in the `settings` section of `data/catalog.json`.
 15. **Time.** The server clock in `Europe/Moscow`, never taken from the
     request. `APP_NOW` overrides it for reproducible demos.
 
+Smaller API details the plan left open:
+
+- `gift` is `{"name", "price": 0}`.
+- `promo_code.percent` is `null` when the code is not applied.
+- Error responses always include `details`, as an empty list when there are
+  none.
+- When repeated lines for one product add up to more than 999, the error
+  points at the `quantity` of the product's first line.
+
 ## Not done, and how it would be done
 
-- **Vue cart page.** A page calling `GET /api/products` and
-  `POST /api/cart/calculate` on every change. All prices come from the API.
+- **Frontend build.** A Vite (or Nuxt) app with single-file components and
+  a few component tests, instead of the no-build page.
+- **Calculator split.** If the rules keep growing: one class per rule (a
+  discount-rule interface, promo code, delivery, gift and payment policies)
+  with `Money`/`Percent` value objects. At the current size, one short
+  calculator is easier to read.
 - **Yii2 integration.** The domain core has no framework dependencies. It
   would become a component, with a controller in place of `Kernel`.
 - **Persistence.** Database tables and repositories instead of the JSON
