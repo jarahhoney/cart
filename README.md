@@ -419,6 +419,13 @@ Smaller API details the plan left open:
 
 - **AI usage:** the implementation plan (`docs/PLAN.md`) and the code, tests
   and this README were produced with Claude Code (Anthropic).
-- **Time spent:** _TODO (candidate): fill in your own time._
-- **Own changes:** _TODO (candidate): describe what you reviewed, changed
-  or wrote yourself._
+- **Time spent:** about 1 hour of my own time.
+- **My part:** reviewing the architecture and the code for good practices,
+  and directing the changes that came out of that review. I did not write
+  the code by hand. For example:
+  - asked for the business rules to be visibly separated from the code,
+    considered a DDD restructuring and dropped it as too heavy for a task
+    of this size (see `docs/PLAN.md`);
+  - had `CartFactory::lines()` split into four single-purpose methods after
+    finding it did too much;
+  - asked for the Vue cart page and the Docker setup.
