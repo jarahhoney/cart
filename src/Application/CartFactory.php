@@ -8,6 +8,7 @@ use App\Domain\Cart;
 use App\Domain\CartLine;
 use App\Domain\Catalog;
 use App\Domain\DeliveryMethod;
+use App\Domain\Product;
 
 /**
  * Turns a decoded request body into a Cart. Collects every field error and
@@ -50,54 +51,117 @@ final class CartFactory
      */
     private function lines(mixed $items, array &$errors): array
     {
+        $items = $this->itemList($items, $errors);
+
+        $parsed = [];
+        foreach ($items as $i => $item) {
+            $parsedItem = $this->parseItem($i, $item, $errors);
+            if ($parsedItem !== null) {
+                $parsed[] = $parsedItem;
+            }
+        }
+
+        return $this->buildLines(self::mergeRepeatedProducts($parsed), $errors);
+    }
+
+    /**
+     * Checks the list as a whole, not its items.
+     *
+     * @param list<array{field: string, message: string}> $errors
+     * @return list<mixed> the items, or an empty list when the list is invalid
+     */
+    private function itemList(mixed $items, array &$errors): array
+    {
         if (!is_array($items) || !array_is_list($items) || $items === [] || count($items) > self::MAX_LINES) {
             $errors[] = self::error('items', sprintf('Must be a list of 1 to %d items.', self::MAX_LINES));
 
             return [];
         }
 
-        $quantities = [];
-        $firstIndex = [];
-        foreach ($items as $i => $item) {
-            if (!is_array($item)) {
-                $errors[] = self::error("items[$i]", 'Must be an object.');
-                continue;
-            }
+        return $items;
+    }
 
-            $productId = $item['product_id'] ?? null;
-            $quantity = $item['quantity'] ?? null;
-            $valid = true;
+    /**
+     * Validates one item and resolves its product.
+     *
+     * @param list<array{field: string, message: string}> $errors
+     * @return array{index: int, product: Product, quantity: int}|null null when the item is invalid
+     */
+    private function parseItem(int $index, mixed $item, array &$errors): ?array
+    {
+        if (!is_array($item)) {
+            $errors[] = self::error("items[$index]", 'Must be an object.');
 
-            if (!is_string($productId) || $productId === '') {
-                $errors[] = self::error("items[$i].product_id", 'Must be a non-empty string.');
-                $valid = false;
-            } elseif ($this->catalog->product($productId) === null) {
-                $errors[] = self::error("items[$i].product_id", sprintf('Unknown product "%s".', $productId));
-                $valid = false;
-            }
+            return null;
+        }
 
-            if (!is_int($quantity) || $quantity < 1 || $quantity > self::MAX_QUANTITY) {
-                $errors[] = self::error("items[$i].quantity", sprintf('Must be an integer from 1 to %d.', self::MAX_QUANTITY));
-                $valid = false;
-            }
+        $productId = $item['product_id'] ?? null;
+        $quantity = $item['quantity'] ?? null;
+        $product = null;
 
-            if ($valid) {
-                $firstIndex[$productId] ??= $i;
-                $quantities[$productId] = ($quantities[$productId] ?? 0) + $quantity;
+        if (!is_string($productId) || $productId === '') {
+            $errors[] = self::error("items[$index].product_id", 'Must be a non-empty string.');
+        } else {
+            $product = $this->catalog->product($productId);
+            if ($product === null) {
+                $errors[] = self::error("items[$index].product_id", sprintf('Unknown product "%s".', $productId));
             }
         }
 
+        if (!is_int($quantity) || $quantity < 1 || $quantity > self::MAX_QUANTITY) {
+            $errors[] = self::error("items[$index].quantity", sprintf('Must be an integer from 1 to %d.', self::MAX_QUANTITY));
+            $quantity = null;
+        }
+
+        if ($product === null || $quantity === null) {
+            return null;
+        }
+
+        return ['index' => $index, 'product' => $product, 'quantity' => $quantity];
+    }
+
+    /**
+     * Sums the quantities of items with the same product. The merged item
+     * keeps the index of the first occurrence, for error reporting.
+     *
+     * @param list<array{index: int, product: Product, quantity: int}> $items
+     * @return list<array{index: int, product: Product, quantity: int}>
+     */
+    private static function mergeRepeatedProducts(array $items): array
+    {
+        $merged = [];
+        foreach ($items as $item) {
+            $productId = $item['product']->id;
+            if (isset($merged[$productId])) {
+                $merged[$productId]['quantity'] += $item['quantity'];
+            } else {
+                $merged[$productId] = $item;
+            }
+        }
+
+        return array_values($merged);
+    }
+
+    /**
+     * Turns merged items into cart lines, rejecting a product whose total
+     * quantity exceeds the limit.
+     *
+     * @param list<array{index: int, product: Product, quantity: int}> $items
+     * @param list<array{field: string, message: string}> $errors
+     * @return list<CartLine>
+     */
+    private function buildLines(array $items, array &$errors): array
+    {
         $lines = [];
-        foreach ($quantities as $productId => $quantity) {
-            $productId = (string) $productId;
-            if ($quantity > self::MAX_QUANTITY) {
+        foreach ($items as $item) {
+            if ($item['quantity'] > self::MAX_QUANTITY) {
                 $errors[] = self::error(
-                    "items[{$firstIndex[$productId]}].quantity",
-                    sprintf('Total quantity of "%s" must not exceed %d.', $productId, self::MAX_QUANTITY),
+                    "items[{$item['index']}].quantity",
+                    sprintf('Total quantity of "%s" must not exceed %d.', $item['product']->id, self::MAX_QUANTITY),
                 );
                 continue;
             }
-            $lines[] = new CartLine($this->catalog->product($productId), $quantity);
+            $lines[] = new CartLine($item['product'], $item['quantity']);
         }
 
         return $lines;
